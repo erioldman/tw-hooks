@@ -4,6 +4,12 @@ All notable changes to this Taskwarrior hook collection will be documented in th
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `start-unwait` hook: removes a task's `wait` whenever it lies after the task's `start` — a task can wait up to its start, but not past it. `task add Test wait:later` followed by `task 1 modify start:tomorrow` drops the wait in the same modification, while `wait:2days start:3days` passes untouched.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

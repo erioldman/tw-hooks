@@ -7,6 +7,7 @@ A collection of Taskwarrior hooks I use. Each hook lives in its own directory; m
 | [deadline](#deadline)   | Turns date-only due dates into true end-of-day deadlines |
 | [inbox-wait](#inbox-wait) | Tasks gaining `+inbox` start waiting until triaged |
 | [inbox-triage](#inbox-triage) | Modifying an inbox task triages it — drops `+inbox` and its `wait` |
+| [start-unwait](#start-unwait) | Removes `wait` that lies after a task's `start` |
 
 ## Requirements
 
@@ -201,4 +202,62 @@ It runs before `inbox-wait` alphabetically; when both are installed, `inbox-wait
 
 ```sh
 rm ~/.config/task/hooks/on-modify.inbox-triage
+```
+
+## start-unwait
+
+A task can end up waiting past its own start: `task add Test wait:later && task 1 modify start:tomorrow` schedules the start while the task is still parked out of sight until the year 9999. This hook removes any `wait` that lies after the task's `start`, so a task may wait *up to* the moment it starts, but not beyond it.
+
+### Example
+
+```
+$ task add Test wait:later
+$ task 1 export | jq -r .wait
+99991229T210000Z
+$ task 1 modify start:tomorrow
+$ task 1 export | jq -r .wait
+(empty)
+```
+
+### Install
+
+```sh
+git clone https://github.com/erioldman/tw-hooks.git
+cd tw-hooks
+install -m 755 start-unwait/on-add.start-unwait ~/.config/task/hooks/
+ln -s on-add.start-unwait ~/.config/task/hooks/on-modify.start-unwait
+```
+
+Or without git:
+
+```sh
+mkdir -p ~/.config/task/hooks
+curl -fsSL https://raw.githubusercontent.com/erioldman/tw-hooks/main/start-unwait/on-add.start-unwait \
+  -o ~/.config/task/hooks/on-add.start-unwait
+chmod +x ~/.config/task/hooks/on-add.start-unwait
+ln -s on-add.start-unwait ~/.config/task/hooks/on-modify.start-unwait
+```
+
+(The repo also ships `start-unwait/on-modify.start-unwait` as a symlink, so `cp -a start-unwait/. ~/.config/task/hooks/` works too.)
+
+### What it does
+
+Fires on `on-add` and `on-modify`. Whenever the task carries both `start` and `wait`:
+
+| situation                            | result                                         |
+|--------------------------------------|------------------------------------------------|
+| `wait` is later than `start`         | `wait` removed                                 |
+| `wait` is before or equal to `start` | untouched — the wait expires before the start  |
+| only one of the two is set           | untouched                                      |
+
+So a task added with `wait:2days start:3days` passes through untouched, while any start that overtakes an existing wait — `task 1 start`, `task 1 modify start:now`, or setting `start:tomorrow` on a `wait:later` task — clears it in the same stroke. It leaves [inbox-wait](#inbox-wait)'s `wait:later` alone: a parked inbox task has no `start`, so there is nothing to compare.
+
+### How it works
+
+Same contract as the other hooks: reads the task JSON lines from stdin, compares `start` against `wait`, and prints the task back without the offending `wait`. It is a pure data rule — no clock is consulted, so the outcome depends only on the two timestamps, not on when the hook runs. Handles both Taskwarrior 3.x (RFC 5545 UTC strings) and 2.x (epoch integers).
+
+### Removing
+
+```sh
+rm ~/.config/task/hooks/on-add.start-unwait ~/.config/task/hooks/on-modify.start-unwait
 ```
